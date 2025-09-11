@@ -56,6 +56,7 @@
     .square .dot { position:absolute; width:26%; height:26%; border-radius:50%; background:var(--target); opacity:.92; box-shadow:0 0 0 2px rgba(0,0,0,.15); }
     .square.capture .dot { background: var(--capture); }
     .square.last::before { content:""; position:absolute; inset:0; background: var(--last); pointer-events:none; }
+    .draw-layer { position:absolute; inset:0; width:100%; height:100%; z-index:5; pointer-events:none; }
     aside.tray {
       position: fixed; right: 16px; top: 96px;
       width:var(--trayW); max-width: 38vw;
@@ -102,21 +103,21 @@
       </div>
     </header>
 
-    <!-- Баннер строго над доской -->
     <div class="promo">
       <a href="https://kopytov.taplink.ws/" target="_blank" rel="noopener">
         <img src="banner.png" alt="GPT для учителя — перейти на сайт kopytov.taplink.ws">
       </a>
     </div>
 
-    <!-- Сцена: доска всегда по центру; палитра фикс справа (на широких экранах) -->
     <div class="stage">
       <div id="wrap" class="board-wrap">
         <div class="labels files-top" id="filesTop"></div>
         <div class="labels files-bottom" id="filesBottom"></div>
         <div class="labels ranks-left" id="ranksLeft"></div>
         <div class="labels ranks-right" id="ranksRight"></div>
-        <div id="board" class="board" aria-label="Шахматная доска"></div>
+        <div id="board" class="board" aria-label="Шахматная доска">
+          <canvas id="drawLayer" class="draw-layer"></canvas>
+        </div>
       </div>
 
       <aside class="tray" id="tray">
@@ -220,7 +221,8 @@
     var sq = getSquare(file, rank); if (!sq) return null;
     var p = sq.querySelector('.piece'); return p ? p.dataset.piece : null;
   }
-  function clearBoard() { for (var i=0;i<squares.length;i++) { var p = squares[i].querySelector('.piece'); if (p) p.remove(); } }
+  function clearBoard() { for (var i=0;i+squares.length;i++) { var p = squares[i].querySelector('.piece'); if (p) p.remove(); } }
+
   function placePiece(file, rank, code) {
     var sq = getSquare(file, rank); if (!sq) return;
     var glyph = P[code]; if (!glyph) return;
@@ -231,7 +233,8 @@
   function inBounds(f, r) { return f>=1 && f<=8 && r>=1 && r<=8; }
 
   function setupInitial() {
-    clearBoard();
+    // Clear all pieces
+    for (var i=0;i<squares.length;i++) { var p = squares[i].querySelector('.piece'); if (p) p.remove(); }
     var back = ['wR','wN','wB','wQ','wK','wB','wN','wR'];
     for (var f=1; f<=8; f++) placePiece(f,1,back[f-1]);
     for (var f2=1; f2<=8; f2++) placePiece(f2,2,'wP');
@@ -364,6 +367,7 @@
   var pending = null;
   var DRAG_T = 4;
   function onPointerDownBoard(e) {
+    if (e.button === 2) return; // skip right-click here (used for drawing in next build)
     var sq = e.target.closest('.square'); if (!sq) return;
     var pieceEl = sq.querySelector('.piece'); if (!pieceEl) return;
     var code = pieceEl.dataset.piece;
@@ -470,7 +474,7 @@
     try {
       var part = fen.trim().split(/\s+/)[0];
       var rows = part.split('/'); if (rows.length!==8) throw 0;
-      clearBoard();
+      for (var i=0;i<squares.length;i++) { var p = squares[i].querySelector('.piece'); if (p) p.remove(); }
       for (var r3=8; r3>=1; r3--) {
         var row = rows[8-r3]; var f3=1;
         for (var k=0;k<row.length;k++) {
@@ -584,7 +588,7 @@
   // UI events
   flipBtn.addEventListener('click', function(){ var f = !wrapEl.classList.contains('flipped'); wrapEl.classList.toggle('flipped'); renderLabels(f); clearSelection(); stateChanged(); });
   resetBtn.addEventListener('click', function(){ setupInitial(); stateChanged(); });
-  clearBtn.addEventListener('click', function(){ clearBoard(); clearSelection(); lastMove=null; updateLastMoveHighlight(); stateChanged(); });
+  clearBtn.addEventListener('click', function(){ for (var i=0;i<squares.length;i++){ var p=squares[i].querySelector('.piece'); if(p) p.remove(); } clearSelection(); lastMove=null; updateLastMoveHighlight(); stateChanged(); });
   fenSaveBtn.addEventListener('click', function(){
     var fen = exportFEN();
     try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(fen); } catch(e){}
@@ -615,6 +619,82 @@
   whiteGrid.addEventListener('pointerdown', function(e){ var sw = e.target.closest('.swatch'); if (!sw) return; startPaletteDrag(e, sw.dataset.piece); });
   blackGrid.addEventListener('pointerdown', function(e){ var sw = e.target.closest('.swatch'); if (!sw) return; startPaletteDrag(e, sw.dataset.piece); });
 
+
+  // === Drawing overlay (RMB to draw, LMB to clear) ===
+  var drawCanvas = document.getElementById('drawLayer');
+  var dctx = drawCanvas.getContext('2d');
+  var drawing = false, hasDrawing = false, lastX = 0, lastY = 0;
+  function resizeDrawCanvas(){
+    var rect = boardEl.getBoundingClientRect();
+    var dpr = window.devicePixelRatio || 1;
+    drawCanvas.width = Math.max(2, Math.floor(rect.width * dpr));
+    drawCanvas.height = Math.max(2, Math.floor(rect.height * dpr));
+    drawCanvas.style.width = rect.width + 'px';
+    drawCanvas.style.height = rect.height + 'px';
+    dctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', resizeDrawCanvas);
+  resizeDrawCanvas();
+
+  boardEl.addEventListener('contextmenu', function(e){ e.preventDefault(); }, true);
+
+  function getLocalXY(e){
+    var rect = boardEl.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  function startRmbDraw(e){
+    var xy = getLocalXY(e);
+    drawing = true;
+    lastX = xy.x; lastY = xy.y;
+    var rect = boardEl.getBoundingClientRect();
+    var cell = rect.width / 8;
+    dctx.lineCap = 'round';
+    dctx.lineJoin = 'round';
+    dctx.strokeStyle = 'rgba(231, 76, 60, 0.95)'; // red
+    dctx.lineWidth = Math.max(3, cell * 0.16);
+    e.preventDefault();
+  }
+  function moveRmbDraw(e){
+    if (!drawing) return;
+    var xy = getLocalXY(e);
+    dctx.beginPath();
+    dctx.moveTo(lastX, lastY);
+    dctx.lineTo(xy.x, xy.y);
+    dctx.stroke();
+    lastX = xy.x; lastY = xy.y;
+    hasDrawing = true;
+  }
+  function endRmbDraw(e){ drawing = false; }
+  function clearDrawing(){
+    dctx.clearRect(0,0,drawCanvas.width, drawCanvas.height);
+    hasDrawing = false;
+  }
+
+  // Intercept left click to clear annotations (before normal handling)
+  boardEl.addEventListener('pointerdown', function(e){
+    if (e.button === 0 && hasDrawing){
+      clearDrawing();
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+
+  // Handle right-button drawing life-cycle on the board
+  boardEl.addEventListener('pointerdown', function(e){
+    if (e.button === 2){ startRmbDraw(e); }
+  });
+  window.addEventListener('pointermove', function(e){
+    if (drawing){ moveRmbDraw(e); }
+  });
+  window.addEventListener('pointerup', function(e){
+    if (drawing){ endRmbDraw(e); }
+  });
+
+  // Also clear drawings on reset/clear/import FEN
+  clearBtn.addEventListener('click', function(){ clearDrawing(); });
+  resetBtn.addEventListener('click', function(){ clearDrawing(); });
+  fenLoadBtn.addEventListener('click', function(){ clearDrawing(); });
   setTheme(themeSel.value);
 })();
 </script>
