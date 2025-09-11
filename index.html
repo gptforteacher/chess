@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Шахматы — конструктор позиций (v9 — фикс)</title>
+  <title>Шахматы — конструктор позиций (v11.2)</title>
   <style>
     :root{
       --light: #f0d9b5;
@@ -14,45 +14,67 @@
       --target: #2ecc71;
       --capture: #e74c3c;
       --select: #3498db;
-      --trayW: 260px;
+      --trayW: 280px;
       --trash: #ffcece;
       --trashBorder: #ff7b7b;
+      --last: rgba(255, 235, 59, .45);
     }
     * { box-sizing: border-box; }
     html, body { height: 100%; }
     body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color: #111; }
-    .shell { display: grid; grid-template-rows: auto 1fr; min-height: 100dvh; }
-    header { padding: 10px 16px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:center; background:white; border-bottom:1px solid #eee; position: sticky; top: 0; z-index: 5; }
-    button, .btn { padding:10px 14px; border-radius:10px; border:1px solid #ddd; background:white; cursor:pointer; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+    .shell { display: grid; grid-template-rows: auto auto 1fr; min-height: 100dvh; }
+    header {
+      padding: 10px 16px;
+      display:flex; gap:8px; align-items:center; justify-content:center;
+      background:white; border-bottom:1px solid #eee; position: sticky; top: 0; z-index: 40;
+      flex-wrap: nowrap; overflow-x: auto; white-space: nowrap;
+    }
+    button, .btn, select { padding:10px 14px; border-radius:10px; border:1px solid #ddd; background:white; cursor:pointer; font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.05); }
     button:active { transform: translateY(1px); }
-    input[type="text"] { padding:10px 12px; border-radius:10px; border:1px solid #ddd; min-width: 260px; }
-    .main { display:grid; grid-template-columns: 1fr var(--trayW); gap:12px; padding:16px; align-items:start; justify-items:center; }
-    .board-wrap { position:relative; user-select:none; -webkit-user-select:none; width: calc(var(--boardSize) + 56px); }
+    input[type="text"] { padding:10px 12px; border-radius:10px; border:1px solid #ddd; min-width: 300px; }
+    .group { display:flex; gap:8px; align-items:center; }
+    label { font-size:12px; color:#444; }
+    .promo { display:flex; justify-content:center; padding: 10px 16px 0; }
+    .promo a { display:block; width: calc(var(--boardSize) + 56px); max-width: 100%; }
+    .promo img { width: 100%; height: auto; border-radius: 10px; display:block; }
+    /* Board is always centered; tray fixed on wide screens so it doesn't смещать board */
+    .stage { display:flex; justify-content:center; position: relative; }
+    .board-wrap { position:relative; user-select:none; -webkit-user-select:none; width: calc(var(--boardSize) + 56px); margin: 16px auto; }
     .labels { position:absolute; font-size:12px; color:#111; letter-spacing:1px; font-weight:600; pointer-events:none; }
     .files-top, .files-bottom { left:28px; right:28px; display:flex; justify-content:space-between; }
     .files-top { top: 2px; } .files-bottom { bottom:2px; }
     .ranks-left, .ranks-right { top:28px; bottom:28px; display:flex; flex-direction:column; justify-content:space-between; align-items:center; }
     .ranks-left { left:4px; } .ranks-right { right:4px; }
-    .board { width: var(--boardSize); height: var(--boardSize); margin: 28px; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr); border:8px solid var(--accent); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.15); background:var(--light); position:relative; overflow:hidden; }
+    .board { width: var(--boardSize); height: var(--boardSize); margin: 28px auto; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr); border:8px solid var(--accent); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.15); background:var(--light); position:relative; overflow:hidden; }
     .square { position:relative; display:grid; place-items:center; font-size: clamp(28px, 7.5vmin, 64px); line-height:1; }
     .square.dark { background: var(--dark); } .square.light { background: var(--light); }
     .piece { pointer-events:auto; }
     .piece.white { color:#fff; } .piece.black { color:#000; }
-    .dragging { position:fixed; z-index:10; font-size: clamp(28px, 7.5vmin, 64px); line-height:1; pointer-events:none; transform: translate(-50%,-50%); }
+    .dragging { position:fixed; z-index:50; font-size: clamp(28px, 7.5vmin, 64px); line-height:1; pointer-events:none; transform: translate(-50%,-50%); }
     .dragging.white { color:#fff; } .dragging.black { color:#000; }
     .square.selected::after { content:""; position:absolute; inset:4px; border:3px solid var(--select); border-radius:6px; }
     .square .dot { position:absolute; width:26%; height:26%; border-radius:50%; background:var(--target); opacity:.92; box-shadow:0 0 0 2px rgba(0,0,0,.15); }
     .square.capture .dot { background: var(--capture); }
-    aside.tray { width:var(--trayW); background:white; border:1px solid #eee; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.06); padding:12px; position:sticky; top:74px; }
+    .square.last::before { content:""; position:absolute; inset:0; background: var(--last); pointer-events:none; }
+    aside.tray {
+      position: fixed; right: 16px; top: 96px;
+      width:var(--trayW); max-width: 38vw;
+      background:white; border:1px solid #eee; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.06); padding:12px; z-index: 30; overflow:hidden;
+    }
     .tray h3 { margin:6px 0 10px; font-size:14px; color:#444; text-transform:uppercase; letter-spacing:.08em; }
-    .tray .grid { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:10px; }
-    .swatch { display:grid; place-items:center; aspect-ratio:1/1; border:1px dashed #ddd; border-radius:10px; cursor:grab; font-size:28px; user-select:none; }
+    .tray .grid { display:grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap:6px; margin-bottom:10px; }
+    .swatch { display:grid; place-items:center; aspect-ratio:1/1; border:1px dashed #ddd; border-radius:10px; cursor:grab; font-size:26px; user-select:none; overflow:hidden; }
     .swatch.white { color:#000; background:#f7f7f7; } .swatch.black { color:#000; background:#e6e6e6; }
     .legend { font-size:12px; color:#666; margin-top:8px; line-height:1.4; }
     .trash { margin-top:10px; padding:10px; border:2px dashed var(--trashBorder); background:var(--trash); border-radius:12px; text-align:center; font-weight:700; color:#a40000; }
     .trash.dragover { background:#ffdada; border-color:#ff4d4d; }
     footer { text-align:center; font-size:12px; color:#666; padding:10px 0 16px; }
     .flipped .board { transform: rotate(180deg); } .flipped .square .piece { transform: rotate(180deg); }
+
+    @media (max-width: 1100px) {
+      aside.tray { position: static; width: calc(var(--boardSize) + 56px); max-width: 100%; margin: 0 auto 16px; }
+      .stage { flex-direction: column; align-items: center; }
+    }
   </style>
 </head>
 <body>
@@ -67,9 +89,28 @@
       <button id="fenFileBtn" title="Загрузить FEN из файла">FEN-файл</button>
       <input id="fenFile" type="file" accept=".fen,text/plain" style="display:none">
       <button id="pngBtn" title="Скачать картинку текущей позиции">PNG</button>
+      <button id="linkBtn" title="Скопировать ссылку на позицию">Ссылка</button>
+      <div class="group">
+        <label for="themeSel">Тема:</label>
+        <select id="themeSel">
+          <option value="classic">Классическая</option>
+          <option value="green">Зелёная</option>
+          <option value="blue">Синяя</option>
+          <option value="gray">Серая</option>
+          <option value="solar">Солнечная</option>
+        </select>
+      </div>
     </header>
 
-    <div class="main">
+    <!-- Баннер строго над доской -->
+    <div class="promo">
+      <a href="https://kopytov.taplink.ws/" target="_blank" rel="noopener">
+        <img src="banner.png" alt="GPT для учителя — перейти на сайт kopytov.taplink.ws">
+      </a>
+    </div>
+
+    <!-- Сцена: доска всегда по центру; палитра фикс справа (на широких экранах) -->
+    <div class="stage">
       <div id="wrap" class="board-wrap">
         <div class="labels files-top" id="filesTop"></div>
         <div class="labels files-bottom" id="filesBottom"></div>
@@ -85,14 +126,15 @@
         <div class="grid" id="blackGrid"></div>
         <div class="trash" id="trash">Перетащите сюда, чтобы удалить</div>
         <div class="legend">
-          • Клик по фигуре — точки → клик по клетке/фигуре — ход или взятие.<br>
-          • Перетаскивание с порогом движения; «Корзина» для удаления.<br>
-          • Палитра: по одной иконке каждого типа; перетаскивайте, сколько нужно.
+          • Клик по фигуре — точки → клик по клетке/фигуре — ход или взятие (красные точки — взятия).<br>
+          • Перетаскивание с порогом; «Корзина» для удаления.<br>
+          • Палитра: по одной иконке каждого типа; перетаскивайте, сколько нужно.<br>
+          • Подсветка последнего хода, автосохранение, ссылка на позицию, темы.
         </div>
       </aside>
     </div>
 
-    <footer>v9 — убран режим «Удаление», компактная палитра (6 фигур на цвет).</footer>
+    <footer>v11.2 — без Undo/Redo, вся панель в один ряд, доска строго под баннером.</footer>
   </div>
 
 <script>
@@ -116,10 +158,30 @@
   var filesBottom = document.getElementById('filesBottom');
   var ranksLeft = document.getElementById('ranksLeft');
   var ranksRight = document.getElementById('ranksRight');
+  var linkBtn = document.getElementById('linkBtn');
+  var themeSel = document.getElementById('themeSel');
+
+  // Themes
+  var THEMES = {
+    classic: { light:'#f0d9b5', dark:'#b58863' },
+    green:   { light:'#eeeed2', dark:'#769656' },
+    blue:    { light:'#e6f0ff', dark:'#6b90c8' },
+    gray:    { light:'#e6e6e6', dark:'#9e9e9e' },
+    solar:   { light:'#fde7c6', dark:'#f2a65a' },
+  };
+  function setTheme(name){
+    var t = THEMES[name] || THEMES.classic;
+    var root = document.documentElement.style;
+    root.setProperty('--light', t.light);
+    root.setProperty('--dark', t.dark);
+    themeSel.value = name in THEMES ? name : 'classic';
+  }
 
   // State
   var FILES = ['a','b','c','d','e','f','g','h'];
   var RANKS = ['1','2','3','4','5','6','7','8'];
+  var lastMove = null;
+  var HASH_TIMER = null;
 
   function renderLabels(flipped) {
     filesTop.innerHTML = ''; filesBottom.innerHTML = '';
@@ -147,7 +209,6 @@
       boardEl.appendChild(sq); squares.push(sq);
     }
   }
-
   function getSquare(file, rank) {
     for (var i=0;i<squares.length;i++) {
       var s = squares[i];
@@ -177,7 +238,7 @@
     for (var f3=1; f3<=8; f3++) placePiece(f3,7,'bP');
     var backB = ['bR','bN','bB','bQ','bK','bB','bN','bR'];
     for (var f4=1; f4<=8; f4++) placePiece(f4,8,backB[f4-1]);
-    clearSelection();
+    clearSelection(); lastMove=null; updateLastMoveHighlight();
   }
 
   renderLabels(false);
@@ -185,7 +246,6 @@
   buildTray();
 
   function buildTray() {
-    // compact palette: one of each
     var white = ['wK','wQ','wR','wB','wN','wP'];
     var black = ['bK','bQ','bR','bB','bN','bP'];
     fill(whiteGrid, white); fill(blackGrid, black);
@@ -207,7 +267,7 @@
     selection = null;
     for (var i=0;i<squares.length;i++) {
       var s=squares[i];
-      s.classList.remove('selected','capture');
+      s.classList.remove('selected','capture','last');
       var d = s.querySelector('.dot'); if (d) d.remove();
     }
   }
@@ -268,6 +328,13 @@
     return t;
   }
 
+  function updateLastMoveHighlight(){
+    for (var i=0;i<squares.length;i++) squares[i].classList.remove('last');
+    if (!lastMove) return;
+    if (lastMove.from) getSquare(lastMove.from.f, lastMove.from.r).classList.add('last');
+    if (lastMove.to) getSquare(lastMove.to.f, lastMove.to.r).classList.add('last');
+  }
+
   function handleBoardClick(e) {
     var sq = e.target.closest('.square'); if (!sq) return;
     var f = +sq.dataset.file, r = +sq.dataset.rank;
@@ -279,19 +346,20 @@
           var tp = sq.querySelector('.piece'); if (tp) tp.remove();
           var fromSq = getSquare(selection.file, selection.rank);
           var sp = fromSq.querySelector('.piece'); if (sp) sp.remove();
-          placePiece(f, r, code); clearSelection(); return;
+          placePiece(f, r, code);
+          lastMove = { from:{f:selection.file, r:selection.rank}, to:{f:f, r:r} };
+          clearSelection(); updateLastMoveHighlight(); stateChanged(); return;
         }
       }
       var occ = pieceAt(f, r);
       if (occ && occ[0]===selection.code[0]) { selectAt(f, r); return; }
-      clearSelection();
-      return;
+      clearSelection(); return;
     }
     var occ2 = pieceAt(f, r);
     if (occ2) selectAt(f, r);
   }
 
-  // Drag with threshold (to keep clicks as clicks)
+  // Drag with threshold
   var drag = null;
   var pending = null;
   var DRAG_T = 4;
@@ -326,20 +394,30 @@
     }
   }
   function onPointerUp(e) {
-    if (!drag && pending) { cleanupPending(); return; } // treat as click
+    if (!drag && pending) { cleanupPending(); return; }
     if (drag) {
       var overTrash = toggleTrash(e.clientX, e.clientY, true);
       var targetSq = squareFromPoint(e.clientX, e.clientY);
       trashEl.classList.remove('dragover');
       if (overTrash) {
-        // delete
+        lastMove = null;
+        stateChanged();
       } else if (targetSq) {
         var old = targetSq.querySelector('.piece'); if (old) old.remove();
         placePiece(+targetSq.dataset.file, +targetSq.dataset.rank, drag.code);
+        if (drag.from==='board') {
+          if (drag.fromFile!==+targetSq.dataset.file || drag.fromRank!==+targetSq.dataset.rank) {
+            lastMove = { from:{f:drag.fromFile, r:drag.fromRank}, to:{f:+targetSq.dataset.file, r:+targetSq.dataset.rank} };
+          } else { lastMove = null; }
+        } else {
+          lastMove = { from:null, to:{f:+targetSq.dataset.file, r:+targetSq.dataset.rank} };
+        }
+        stateChanged();
       } else {
-        placePiece(drag.fromFile, drag.fromRank, drag.code);
+        if (drag.from==='board') placePiece(drag.fromFile, drag.fromRank, drag.code);
       }
-      drag.ghostEl.remove(); drag=null;
+      if (drag.ghostEl) drag.ghostEl.remove(); drag=null;
+      updateLastMoveHighlight();
     }
     cleanupPending();
   }
@@ -347,7 +425,7 @@
     pending = null;
     window.removeEventListener('pointermove', onPointerMove);
   }
-  function moveGhost(x,y){ drag.ghostEl.style.left = x+'px'; drag.ghostEl.style.top = y+'px'; }
+  function moveGhost(x,y){ if (drag) { drag.ghostEl.style.left = x+'px'; drag.ghostEl.style.top = y+'px'; } }
   function toggleTrash(x,y,hovering) {
     var rect = trashEl.getBoundingClientRect();
     var over = x>=rect.left && x<=rect.right && y>=rect.top && y<=rect.bottom;
@@ -416,8 +494,11 @@
     var ctx=canvas.getContext('2d');
     ctx.fillStyle='#fafafa'; ctx.fillRect(0,0,size,size);
     ctx.fillStyle='#222'; ctx.fillRect(margin-8, margin-8, boardSize+16, boardSize+16);
+    var styles = getComputedStyle(document.documentElement);
+    var light = styles.getPropertyValue('--light').trim() || '#f0d9b5';
+    var dark = styles.getPropertyValue('--dark').trim() || '#b58863';
     for (var r=0;r<8;r++) for (var f=0; f<8; f++) {
-      var isDark=((r+1)+(f+1))%2===0; ctx.fillStyle=isDark?'#b58863':'#f0d9b5';
+      var isDark=((r+1)+(f+1))%2===0; ctx.fillStyle=isDark?dark:light;
       ctx.fillRect(margin+f*cell, margin+r*cell, cell, cell);
     }
     ctx.textAlign='center'; ctx.textBaseline='middle';
@@ -439,16 +520,71 @@
       ctx.fillText(ranks[j], margin-cell*0.15, margin+(j+0.5)*cell);
       ctx.fillText(ranks[j], margin+boardSize+cell*0.15, margin+(j+0.5)*cell);
     }
+    if (lastMove) {
+      ctx.fillStyle='rgba(255, 235, 59, .45)';
+      if (lastMove.from) ctx.fillRect(margin+(lastMove.from.f-1)*cell, margin+(8-lastMove.from.r)*cell, cell, cell);
+      if (lastMove.to)   ctx.fillRect(margin+(lastMove.to.f-1)*cell,   margin+(8-lastMove.to.r)*cell,   cell, cell);
+    }
     var a=document.createElement('a'); a.download='chess-position.png'; a.href=canvas.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
   }
 
-  // UI wiring
-  flipBtn.addEventListener('click', function(){
-    var flipped = !wrapEl.classList.contains('flipped');
-    wrapEl.classList.toggle('flipped'); renderLabels(flipped); clearSelection();
-  });
-  resetBtn.addEventListener('click', setupInitial);
-  clearBtn.addEventListener('click', function(){ clearBoard(); clearSelection(); });
+  // Persistence (URL + LocalStorage)
+  function encodeFenForHash(fen){ return encodeURIComponent(fen.replace(/ /g,'_')); }
+  function decodeFenFromHash(s){ return decodeURIComponent(s).replace(/_/g,' '); }
+  function scheduleHashUpdate(){
+    clearTimeout(HASH_TIMER);
+    HASH_TIMER = setTimeout(function(){
+      var fen = exportFEN();
+      var params = new URLSearchParams();
+      params.set('fen', encodeFenForHash(fen));
+      if (wrapEl.classList.contains('flipped')) params.set('flip','1');
+      if (themeSel.value!=='classic') params.set('theme', themeSel.value);
+      location.hash = params.toString();
+    }, 200);
+  }
+  function loadFromHash(){
+    var h = location.hash.replace(/^#/,'');
+    if (!h) return false;
+    var params = new URLSearchParams(h);
+    var fenEnc = params.get('fen'); if (!fenEnc) return false;
+    var fen = decodeFenFromHash(fenEnc);
+    importFEN(fen);
+    var flip = params.get('flip')==='1';
+    wrapEl.classList.toggle('flipped', flip); renderLabels(flip);
+    var theme = params.get('theme') || 'classic'; setTheme(theme);
+    lastMove=null; updateLastMoveHighlight();
+    return true;
+  }
+  function savePersistent(){
+    try{
+      localStorage.setItem('chess.fen', exportFEN());
+      localStorage.setItem('chess.flip', wrapEl.classList.contains('flipped') ? '1':'0');
+      localStorage.setItem('chess.theme', themeSel.value);
+      localStorage.setItem('chess.last', JSON.stringify(lastMove||null));
+    }catch(e){}
+  }
+  function loadPersistent(){
+    try{
+      var fen = localStorage.getItem('chess.fen');
+      var flip = localStorage.getItem('chess.flip')==='1';
+      var theme = localStorage.getItem('chess.theme')||'classic';
+      var last = localStorage.getItem('chess.last');
+      if (fen){ importFEN(fen); }
+      wrapEl.classList.toggle('flipped', flip); renderLabels(flip);
+      setTheme(theme);
+      lastMove = last ? JSON.parse(last) : null; updateLastMoveHighlight();
+    }catch(e){}
+  }
+
+  // Change/state helpers (no Undo/Redo)
+  function stateChanged(){ savePersistent(); scheduleHashUpdate(); }
+
+  if (!loadFromHash()) { loadPersistent(); }
+
+  // UI events
+  flipBtn.addEventListener('click', function(){ var f = !wrapEl.classList.contains('flipped'); wrapEl.classList.toggle('flipped'); renderLabels(f); clearSelection(); stateChanged(); });
+  resetBtn.addEventListener('click', function(){ setupInitial(); stateChanged(); });
+  clearBtn.addEventListener('click', function(){ clearBoard(); clearSelection(); lastMove=null; updateLastMoveHighlight(); stateChanged(); });
   fenSaveBtn.addEventListener('click', function(){
     var fen = exportFEN();
     try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(fen); } catch(e){}
@@ -457,10 +593,13 @@
     var a=document.createElement('a'); a.href=url; a.download='position.fen'; document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
   });
-  fenLoadBtn.addEventListener('click', function(){ var fen = fenInput.value.trim(); if (fen) importFEN(fen); });
+  fenLoadBtn.addEventListener('click', function(){ var fen = fenInput.value.trim(); if (fen) { importFEN(fen); lastMove=null; updateLastMoveHighlight(); stateChanged(); } });
   fenFileBtn.addEventListener('click', function(){ fenFile.click(); });
-  fenFile.addEventListener('change', function(){ var file=fenFile.files[0]; if (!file) return; var reader=new FileReader(); reader.onload=function(){ importFEN(reader.result||''); fenFile.value=''; }; reader.readAsText(file); });
+  fenFile.addEventListener('change', function(){ var file=fenFile.files[0]; if (!file) return; var reader=new FileReader(); reader.onload=function(){ importFEN(reader.result||''); fenFile.value=''; lastMove=null; updateLastMoveHighlight(); stateChanged(); }; reader.readAsText(file); });
   pngBtn.addEventListener('click', downloadPNG);
+  linkBtn.addEventListener('click', function(){ scheduleHashUpdate(); setTimeout(function(){ try{ navigator.clipboard.writeText(location.href); alert('Ссылка скопирована.'); }catch(e){ alert('Скопируйте ссылку из адресной строки.'); } }, 220); });
+  themeSel.addEventListener('change', function(){ setTheme(themeSel.value); stateChanged(); });
+  window.addEventListener('hashchange', function(){ loadFromHash(); savePersistent(); });
 
   boardEl.addEventListener('click', handleBoardClick);
   boardEl.addEventListener('pointerdown', onPointerDownBoard);
@@ -476,17 +615,7 @@
   whiteGrid.addEventListener('pointerdown', function(e){ var sw = e.target.closest('.swatch'); if (!sw) return; startPaletteDrag(e, sw.dataset.piece); });
   blackGrid.addEventListener('pointerdown', function(e){ var sw = e.target.closest('.swatch'); if (!sw) return; startPaletteDrag(e, sw.dataset.piece); });
 
-  function squareFromPoint(clientX, clientY) {
-    var rect = boardEl.getBoundingClientRect();
-    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
-    var x = clientX - rect.left, y = clientY - rect.top;
-    var cellW = rect.width/8, cellH = rect.height/8;
-    var file = Math.floor(x / cellW) + 1;
-    var rank = 8 - Math.floor(y / cellH);
-    if (wrapEl.classList.contains('flipped')) { file = 9-file; rank = 9-rank; }
-    if (!inBounds(file,rank)) return null;
-    return getSquare(file,rank);
-  }
+  setTheme(themeSel.value);
 })();
 </script>
 </body>
